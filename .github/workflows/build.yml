@@ -33,6 +33,9 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Set Android minimum SDK
+        run: sed -i '/^    defaultConfig {/a\        minSdkVersion 23' android/app/build.gradle
+
       - name: Add native code, widgets and icon
         run: |
           P=android/app/src/main
