@@ -7,25 +7,46 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # The app source is stored in StudyTracker.zip in the repository.
+      # Extract it before running npm or Capacitor, but do not extract the
+      # bundled debug keystore or overwrite this workflow.
+      - name: Extract app source
+        run: |
+          unzip -o StudyTracker.zip -x debug.keystore .github/workflows/build.yml
+          test -f package.json
+          test -f capacitor.config.json
+          test -f www/index.html
+          test -d native/java
+
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with:
+          node-version: 20
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - name: Use fixed signing key
-        run: mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
-      - run: npm install
-      - run: npx cap add android
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android platform
+        run: npx cap add android
+
       - name: Add native code, widgets and icon
         run: |
           P=android/app/src/main
-          cp native/java/*.java $P/java/com/studytracker/app/
-          cp native/res/layout/* $P/res/layout/
-          mkdir -p $P/res/xml && cp native/res/xml/* $P/res/xml/
-          cp -r native/icons/mipmap-* $P/res/
+          mkdir -p "$P/java/com/studytracker/app"
+          cp native/java/*.java "$P/java/com/studytracker/app/"
+          cp native/res/layout/* "$P/res/layout/"
+          mkdir -p "$P/res/xml"
+          cp native/res/xml/* "$P/res/xml/"
+          cp -r native/icons/mipmap-* "$P/res/"
           sed -i '0,/dependencies {/s//dependencies {\n    implementation "com.google.android.gms:play-services-auth:21.2.0"\n    implementation platform("com.google.firebase:firebase-bom:33.1.2")\n    implementation "com.google.firebase:firebase-auth"\n    implementation "com.google.firebase:firebase-firestore"/' android/app/build.gradle
-          rm -rf $P/res/mipmap-anydpi-v26
-          sed -i '/<\/application>/e cat native/receivers.xml' $P/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/><application#' $P/AndroidManifest.xml
+          rm -rf "$P/res/mipmap-anydpi-v26"
+          sed -i '/<\\/application>/e cat native/receivers.xml' "$P/AndroidManifest.xml"
+          sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/><application#' "$P/AndroidManifest.xml"
+
       - name: Firebase config
         run: |
           if [ -f google-services.json ]; then
@@ -35,10 +56,17 @@ jobs:
           else
             echo "google-services.json not found: cloud backup will not work until you add it"
           fi
-      - run: npx cap sync android
-      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: StudyTracker-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          
